@@ -232,7 +232,9 @@ def parse(expression: str) -> CronSchedule:
         # L and W are only extension markers when not part of a name like JUL or WED.
         for token in re.split(r"[,/\-]", part):
             up = token.upper()
-            if spec.names is not None and up in spec.names:
+            # Any all-letter token made only of month/day name letters is left
+            # to normal name validation, so JUL gets "names are not allowed here".
+            if up.isalpha() and up not in ("L", "W", "LW"):
                 continue
             if up.endswith("L") or up.endswith("W") or up == "L":
                 raise CronSyntaxError(
