@@ -133,75 +133,76 @@ def _next_month(d: datetime) -> datetime | None:
     return datetime(d.year, d.month + 1, 1)
 
 
+def _first_instant_at_or_after(naive: datetime, tz: tzinfo, floor_utc: datetime) -> datetime:
+    """Earliest UTC instant >= floor_utc whose local wall time is >= ``naive``.
+
+    Handles targets inside a DST gap (returns the transition instant) and
+    ambiguous targets (returns the earlier of the two occurrences).
+    """
+    candidates = []
+    for fold in (0, 1):
+        u = naive.replace(tzinfo=tz, fold=fold).astimezone(timezone.utc)
+        if u >= floor_utc and u.astimezone(tz).replace(tzinfo=None) >= naive:
+            candidates.append(u)
+    if candidates:
+        return min(candidates)
+    # Target is inside a gap: scan forward minute by minute (gaps are short).
+    u = floor_utc
+    for _ in range(26 * 60):
+        if u.astimezone(tz).replace(tzinfo=None) >= naive:
+            return u
+        u += ONE_MINUTE
+    return u
+
+
 def iter_runs(schedule: CronSchedule, start: datetime, tz: tzinfo):
     """Yield matching aware datetimes strictly after ``start``.
 
-    ``start`` must be aware. Results are in ``tz``. The search stops after
-    SEARCH_YEARS years past ``start`` (the generator ends).
+    ``start`` must be aware. Results are in ``tz``, in chronological order.
+    The search walks real (UTC) minutes, so a local time that occurs twice
+    (DST fall-back) is visited twice and a local time that never occurs
+    (spring-forward) is never visited. The search stops SEARCH_YEARS years
+    after ``start``.
     """
-    start_utc = start.astimezone(timezone.utc)
-    local_start = start.astimezone(tz).replace(tzinfo=None)
-    limit_naive = _add_years(local_start, SEARCH_YEARS)
-    limit_utc = min(
-        _add_years(start_utc.replace(tzinfo=None), SEARCH_YEARS).replace(tzinfo=timezone.utc),
-        datetime(9999, 12, 31, 23, 59, tzinfo=timezone.utc),
-    )
+    start_utc = start.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    limit_utc = _add_years(start.astimezone(timezone.utc).replace(tzinfo=None), SEARCH_YEARS)
+    limit_utc = min(limit_utc.replace(tzinfo=timezone.utc), LAST_MINUTE.replace(tzinfo=timezone.utc))
 
-    # First candidate: the next whole minute strictly after start, in local time.
-    base = local_start.replace(second=0, microsecond=0)
-    if base >= LAST_MINUTE:
+    if start_utc >= LAST_MINUTE.replace(tzinfo=timezone.utc):
         return
-    cand = base + ONE_MINUTE
+    t = start_utc + ONE_MINUTE
+    while t <= limit_utc:
+        loc = t.astimezone(tz)
+        ln = loc.replace(tzinfo=None)
 
-    while True:
-        if cand > limit_naive:
-            return
-        if cand.month not in schedule.months:
-            nxt = _next_month(cand)
+        if ln.month not in schedule.months:
+            nxt = _next_month(ln)
             if nxt is None:
                 return
-            cand = nxt
+            t = _first_instant_at_or_after(nxt, tz, t + ONE_MINUTE)
             continue
-        if not schedule.day_matches(cand.day, cand.month, _cron_dow(cand)):
-            if cand.year == 9999 and cand.month == 12 and cand.day == 31:
+        if not schedule.day_matches(ln.day, ln.month, _cron_dow(ln)):
+            if ln.date() == LAST_MINUTE.date():
                 return
-            cand = datetime(cand.year, cand.month, cand.day) + ONE_DAY
+            nxt = datetime(ln.year, ln.month, ln.day) + ONE_DAY
+            t = _first_instant_at_or_after(nxt, tz, t + ONE_MINUTE)
             continue
-        if cand.hour not in schedule.hours:
-            if cand.year == 9999 and cand.month == 12 and cand.day == 31 and cand.hour == 23:
+        if ln.hour not in schedule.hours:
+            if ln.date() == LAST_MINUTE.date() and ln.hour == 23:
                 return
-            cand = datetime(cand.year, cand.month, cand.day, cand.hour) + timedelta(hours=1)
+            nxt = datetime(ln.year, ln.month, ln.day, ln.hour) + timedelta(hours=1)
+            t = _first_instant_at_or_after(nxt, tz, t + ONE_MINUTE)
             continue
-        if cand.minute not in schedule.minutes:
-            if cand >= LAST_MINUTE:
+        if ln.minute not in schedule.minutes:
+            if t >= LAST_MINUTE.replace(tzinfo=timezone.utc):
                 return
-            cand = cand + ONE_MINUTE
+            t = t + ONE_MINUTE
             continue
 
-        # cand matches the calendar fields. Resolve it to an instant.
-        aware0 = cand.replace(tzinfo=tz, fold=0)
-        utc0 = aware0.astimezone(timezone.utc)
-        back = utc0.astimezone(tz)
-        if back.replace(tzinfo=None) != cand:
-            # Nonexistent local time (spring-forward gap): skipped.
-            if cand >= LAST_MINUTE:
-                return
-            cand = cand + ONE_MINUTE
-            continue
-        aware1 = cand.replace(tzinfo=tz, fold=1)
-        utc1 = aware1.astimezone(timezone.utc)
-        if utc1 != utc0 and aware1.astimezone(timezone.utc).astimezone(tz).replace(tzinfo=None) == cand:
-            # Ambiguous local time (fall-back): runs at both occurrences.
-            instants = [utc0, utc1]
-        else:
-            instants = [utc0]
-
-        for inst in instants:
-            if inst > start_utc and inst <= limit_utc:
-                yield inst.astimezone(tz)
-        if cand >= LAST_MINUTE:
+        yield t.astimezone(tz)
+        if t >= LAST_MINUTE.replace(tzinfo=timezone.utc):
             return
-        cand = cand + ONE_MINUTE
+        t = t + ONE_MINUTE
 
 
 def next_runs(schedule: CronSchedule, start: datetime, tz: tzinfo, count: int) -> list:
