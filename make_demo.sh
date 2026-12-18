@@ -1,9 +1,9 @@
 #!/bin/sh
 # Records demo.txt by actually running the CLI. Run from the repository root:
-#   sh tools_demo.sh > demo.txt
+#   sh make_demo.sh > demo.txt
 run() {
     printf '$ %s\n' "$*"
-    sh -c "$*"
+    sh -c "$*" 2>&1
     printf '[exit %s]\n\n' "$?"
 }
 run "python3 -m croncli '*/15 9-17 * * MON-FRI' --from '2026-12-19 02:20' -n 5"

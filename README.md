@@ -127,7 +127,7 @@ Other CLI input:
 - `@reboot` is rejected because it is not a schedule.
 - Wrap-around ranges such as `FRI-MON` or `22-2` are rejected. Write them as lists (`FRI-SAT,SUN-MON`).
 - Only 3-letter English month and day names.
-- Nicknames are case-insensitive, but nothing else about Vixie cron extensions (like `RANDOM` in some variants) is supported.
+- Shortcuts and names are case-insensitive. Other non-standard extensions found in some cron variants are not supported.
 - The search window is 8 years after the start. A schedule that first matches later than that is reported as having no run. The longest normal gap is about 8 years (Feb 29 from March 2096 to February 2104 is just under 8 years).
 - If fewer than N runs exist within 8 years, only the ones found are printed, with exit code 0.
 - The default timezone is UTC, not the system local time.
