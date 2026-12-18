@@ -245,3 +245,43 @@ class FallBack(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnusualTransitions(unittest.TestCase):
+    """Zones where the clock jumps at midnight, or a whole day was skipped."""
+
+    def test_santiago_midnight_gap_skips_daily_midnight_run(self):
+        # Chile: 2026-09-06 00:00 -> 01:00, so 00:00 does not exist that day.
+        r = runs("0 0 * * *", "2026-09-04 12:00", 3, tz="America/Santiago")
+        self.assertEqual(iso(r), [
+            "2026-09-05T00:00:00-04:00",
+            "2026-09-07T00:00:00-03:00",
+            "2026-09-08T00:00:00-03:00",
+        ])
+
+    def test_beirut_midnight_gap(self):
+        # Lebanon: 2026-03-29 00:00 -> 01:00.
+        r = runs("0 0 * * *", "2026-03-27 12:00", 3, tz="Asia/Beirut")
+        self.assertEqual(iso(r), [
+            "2026-03-28T00:00:00+02:00",
+            "2026-03-30T00:00:00+03:00",
+            "2026-03-31T00:00:00+03:00",
+        ])
+
+    def test_apia_skipped_whole_day(self):
+        # Samoa skipped 2011-12-30 entirely when moving across the date line.
+        r = runs("0 0 * * *", "2011-12-28 12:00", 3, tz="Pacific/Apia")
+        self.assertEqual(iso(r), [
+            "2011-12-29T00:00:00-10:00",
+            "2011-12-31T00:00:00+14:00",
+            "2012-01-01T00:00:00+14:00",
+        ])
+
+    def test_apia_skipped_day_with_day_of_week(self):
+        # 2011-12-30 was a Friday; a Friday-only job simply misses it.
+        r = runs("0 12 * * FRI", "2011-12-20 00:00", 3, tz="Pacific/Apia")
+        self.assertEqual(iso(r), [
+            "2011-12-23T12:00:00-10:00",
+            "2012-01-06T12:00:00+14:00",
+            "2012-01-13T12:00:00+14:00",
+        ])

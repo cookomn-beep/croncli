@@ -148,7 +148,10 @@ def _first_instant_at_or_after(naive: datetime, tz: tzinfo, floor_utc: datetime)
         return min(candidates)
     # Target is inside a gap: scan forward minute by minute (gaps are short).
     u = floor_utc
-    for _ in range(26 * 60):
+    last = LAST_MINUTE.replace(tzinfo=timezone.utc)
+    for _ in range(3 * 24 * 60):  # some zones skipped a whole calendar day
+        if u >= last:
+            return last + ONE_MINUTE
         if u.astimezone(tz).replace(tzinfo=None) >= naive:
             return u
         u += ONE_MINUTE
