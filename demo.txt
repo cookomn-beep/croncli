@@ -1,0 +1,91 @@
+$ python3 -m croncli '*/15 9-17 * * MON-FRI' --from '2026-12-19 02:20' -n 5
+2026-12-21 09:00 +0000 UTC
+2026-12-21 09:15 +0000 UTC
+2026-12-21 09:30 +0000 UTC
+2026-12-21 09:45 +0000 UTC
+2026-12-21 10:00 +0000 UTC
+[exit 0]
+
+$ python3 -m croncli '0 0 1,15 * 5' --from '2026-12-19 00:00' -n 8
+2026-12-25 00:00 +0000 UTC
+2027-01-01 00:00 +0000 UTC
+2027-01-08 00:00 +0000 UTC
+2027-01-15 00:00 +0000 UTC
+2027-01-22 00:00 +0000 UTC
+2027-01-29 00:00 +0000 UTC
+2027-02-01 00:00 +0000 UTC
+2027-02-05 00:00 +0000 UTC
+[exit 0]
+
+$ python3 -m croncli --explain '*/15 9-17 * * MON-FRI'
+Every 15 minutes during 09:00 through 17:59, on Monday through Friday.
+[exit 0]
+
+$ python3 -m croncli --explain '30 4 1,15 * 5'
+At 04:30, on the 1st and 15th day of the month, and also on Friday (either day condition is enough).
+[exit 0]
+
+$ python3 -m croncli --explain @weekly
+At 00:00, on Sunday.
+(@weekly means '0 0 * * 0')
+[exit 0]
+
+$ python3 -m croncli --validate '0 0 29 2 *' --from '2027-01-01 00:00'
+valid: 0 0 29 2 *
+next run: 2028-02-29 00:00 +0000 UTC
+[exit 0]
+
+$ python3 -m croncli '30 2 * * *' --from '2026-03-07 00:00' --tz America/New_York -n 3
+2026-03-07 02:30 -0500 America/New_York
+2026-03-09 02:30 -0400 America/New_York
+2026-03-10 02:30 -0400 America/New_York
+[exit 0]
+
+$ python3 -m croncli '30 1 * * *' --from '2026-10-31 00:00' --tz America/New_York -n 4
+2026-10-31 01:30 -0400 America/New_York
+2026-11-01 01:30 -0400 America/New_York
+2026-11-01 01:30 -0500 America/New_York
+2026-11-02 01:30 -0500 America/New_York
+[exit 0]
+
+$ python3 -m croncli '0 0 29 2 *' --from '2096-03-01 00:00' -n 2
+2104-02-29 00:00 +0000 UTC
+[exit 0]
+
+$ python3 -m croncli '0 9 * * *' --from '2026-12-19T00:00:00Z' --tz Asia/Shanghai -n 2
+2026-12-19 09:00 +0800 Asia/Shanghai
+2026-12-20 09:00 +0800 Asia/Shanghai
+[exit 0]
+
+$ python3 -m croncli ''
+croncli: error: expression is empty
+[exit 1]
+
+$ python3 -m croncli '5-1 * * * *'
+croncli: error: minute: range '5-1' is reversed (start > end); wrap-around ranges are not supported
+[exit 1]
+
+$ python3 -m croncli '*/0 * * * *'
+croncli: error: minute: step must be at least 1, got 0
+[exit 1]
+
+$ python3 -m croncli '0 0 30 2 *' --from '2026-01-01 00:00'
+croncli: error: no run found within 8 years after the start time for '0 0 30 2 *'
+[exit 1]
+
+$ python3 -m croncli '* * * * *' --tz Mars/Base
+croncli: error: unknown timezone 'Mars/Base' (use an IANA name such as Asia/Shanghai or America/New_York; if no timezones work, the tz database is missing)
+[exit 1]
+
+$ python3 -m croncli '* * * * *' --from yesterday
+croncli: error: cannot parse start time 'yesterday'; use 'YYYY-MM-DD HH:MM' optionally followed by an offset such as +08:00
+[exit 1]
+
+$ python3 -m croncli '* * * * *' -n 0
+croncli: error: count 0 is out of range 1-10000
+[exit 1]
+
+$ python3 -m croncli '* * * * *' --from '2026-03-08 02:30' --tz America/New_York
+croncli: error: start time '2026-03-08 02:30' does not exist in America/New_York (clocks moved forward over it)
+[exit 1]
+
